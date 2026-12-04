@@ -1,0 +1,38 @@
+<section id="diagram-flow" aria-label="OpenCode visualization workflow">
+  <h2>From an idea to a diagram</h2>
+  <svg role="img" aria-label="Author, render, and present a diagram"></svg>
+</section>
+<style>
+#diagram-flow h2 { font-size: 20px; margin: 0 0 24px; }
+#diagram-flow svg { width: 100%; }
+</style>
+<script>
+const root = document.getElementById("diagram-flow");
+const svg = root.querySelector("svg");
+const steps = [["Author", "Editable HTML"], ["Render", "Headless Chromium"], ["Present", "Image tray"]];
+function node(tag, attrs, text) {
+  const el = document.createElementNS("http://www.w3.org/2000/svg", tag);
+  for (const [key, value] of Object.entries(attrs)) el.setAttribute(key, value);
+  if (text) el.textContent = text;
+  svg.append(el);
+}
+new ResizeObserver(() => {
+  const w = svg.clientWidth, stacked = w < 480, gap = stacked ? 36 : 28;
+  const boxw = stacked ? w : (w - gap * 2) / 3, boxh = 104;
+  const h = stacked ? boxh * 3 + gap * 2 : boxh;
+  svg.setAttribute("viewBox", `0 0 ${w} ${h}`);
+  svg.style.height = `${h}px`;
+  svg.replaceChildren();
+  steps.forEach(([title, detail], i) => {
+    const x = stacked ? 0 : i * (boxw + gap), y = stacked ? i * (boxh + gap) : 0;
+    node("rect", { x, y, width: boxw, height: boxh, rx: 10,
+      fill: `var(--series-${i + 1})`, "fill-opacity": ".15" });
+    node("text", { x: x + boxw / 2, y: y + 41, "text-anchor": "middle",
+      "font-size": 18, "font-weight": 600 }, title);
+    node("text", { x: x + boxw / 2, y: y + 71, "text-anchor": "middle",
+      style: "fill:var(--muted)", "font-size": 14 }, detail);
+    if (i < 2) node("text", { x: stacked ? w / 2 : x + boxw + gap / 2,
+      y: stacked ? y + boxh + 24 : 59, "text-anchor": "middle", "font-size": 20 }, stacked ? "↓" : "→");
+  });
+}).observe(root);
+</script>
