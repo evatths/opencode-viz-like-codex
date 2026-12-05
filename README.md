@@ -11,6 +11,16 @@ Linux needs Chromium system libraries and a working sandbox; clean Linux
 setup/render is not yet verified. Windows is unsupported because the render
 deadline relies on Unix process groups.
 
+### One command
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/evatths/opencode-viz-like-codex/main/install.sh | bash
+```
+
+Downloads the latest `main`, builds the portable package, installs the skill
+to `${XDG_CONFIG_HOME:-$HOME/.config}/opencode/skills/visualize/`, and runs
+dependency setup as part of activation.
+
 ### From a portable copy
 
 From the directory containing an extracted `visualize/` package:
