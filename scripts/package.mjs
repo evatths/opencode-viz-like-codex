@@ -6,7 +6,7 @@ import path from "node:path";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
 const files = ["SKILL.md", "references/design.md", "styles.css", "scripts/render.mjs",
-  "scripts/setup.mjs", "scripts/runtime.mjs", "runtime/package.json", "runtime/package-lock.json",
+  "scripts/setup.mjs", "scripts/runtime.mjs", "scripts/install.mjs", "runtime/package.json", "runtime/package-lock.json",
   "LICENSE", "PROVENANCE.md"];
 const target = path.join(root, "dist/visualize");
 // Never follow a pre-existing output symlink or overwrite unrelated package content.

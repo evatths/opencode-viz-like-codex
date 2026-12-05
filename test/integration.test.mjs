@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdtemp, mkdir, readFile, writeFile, cp, readdir } from "node:fs/promises";
 import { spawn, execFileSync } from "node:child_process";
+import { realpathSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
@@ -11,7 +12,8 @@ const scratchRoot = process.env.TMPDIR || "/tmp/opencode";
 await mkdir(scratchRoot, { recursive: true });
 const scratch = await mkdtemp(path.join(scratchRoot, "visualize-test-"));
 const portable = path.join(scratch, "portable");
-const environment = { ...process.env, XDG_CACHE_HOME: path.join(scratch, "cache") };
+const environment = { ...process.env, XDG_CACHE_HOME: path.join(scratch, "cache"),
+  XDG_CONFIG_HOME: path.join(scratch, "config") };
 function cli(script, args = [], env = environment, input = "") {
   return new Promise((resolve, reject) => {
     const child = spawn(process.execPath, [script, ...args], {
@@ -55,7 +57,21 @@ test("portable public CLI: setup, responsive capture, offline failures, deadline
   await t.test("missing dependency gives setup instruction", async () => {
     const result = await cli(render, [fixture, output]);
     assert.equal(result.code, 1);
-    assert.match(result.stderr, /Missing locked Playwright runtime.*setup.mjs/);
+    assert.match(result.stderr, /Missing locked Playwright runtime/);
+    assert.match(result.stderr, /Playwright 1\.65\.2 and its Chromium headless shell/);
+    assert.match(result.stderr, new RegExp(`Run: node "${realpathSync(portable).replaceAll(".", "\\.")}/scripts/setup\\.mjs"`));
+  });
+  await t.test("one-command installer copies the portable skill and sets up runtime", async () => {
+    const installed = path.join(environment.XDG_CONFIG_HOME, "opencode/skills/visualize");
+    success(await cli(path.join(portable, "scripts/install.mjs")));
+    assert.deepEqual(await tree(installed), before);
+    success(await cli(path.join(portable, "scripts/install.mjs")));
+    assert.deepEqual(await tree(installed), before);
+    await writeFile(path.join(installed, "SKILL.md"), "local customization");
+    const refusal = await cli(path.join(portable, "scripts/install.mjs"));
+    assert.equal(refusal.code, 1);
+    assert.match(refusal.stderr, /Modified file/);
+    assert.equal(await readFile(path.join(installed, "SKILL.md"), "utf8"), "local customization");
   });
   await t.test("clean cache setup and rerun leave the package unchanged", async () => {
     success(await cli(path.join(portable, "scripts/setup.mjs")));
@@ -124,7 +140,8 @@ test("portable public CLI: setup, responsive capture, offline failures, deadline
   await t.test("missing browser is actionable; flags are validated", async () => {
     const result = await cli(render, [fixture, output], { ...environment, PLAYWRIGHT_BROWSERS_PATH: path.join(scratch, "no-browser") });
     assert.equal(result.code, 1);
-    assert.match(result.stderr, /Run setup:.*setup.mjs/);
+    assert.match(result.stderr, /Run: node ".*setup.mjs"/);
+    assert.match(result.stderr, /Playwright 1\.65\.2 and its Chromium headless shell/);
     assert.equal((await cli(render, [fixture, output, "--width", "0"])).code, 1);
     assert.equal((await cli(render, [fixture, output, "--theme", "purple"])).code, 1);
   });

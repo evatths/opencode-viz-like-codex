@@ -38,8 +38,10 @@ and returns JSON with `input` and `output` paths. Use those returned paths;
 do not look up session IDs or manage storage directories. Files are retained,
 not automatically cleaned up. Explicit input/output paths remain available.
 
-Setup is separate: run `node "<skill-dir>/scripts/setup.mjs"` when needed and
-permitted; rendering never downloads dependencies.
+If rendering reports missing dependencies, explain that setup installs
+Playwright 1.65.2 and the Chromium headless shell, and offer the one-line
+`node "<skill-dir>/scripts/setup.mjs"` command. Do not download dependencies
+as part of rendering.
 Use `light` when requested; dark is the default, not detected from the TUI.
 Inline local drawing may set `window.__vizReady` to a Promise; it has five
 seconds to resolve. No network or local-file subresources are supported.

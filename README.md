@@ -4,17 +4,31 @@ Small explanatory diagrams in OpenCode: editable HTML → local headless Chromiu
 → PNG → the existing image tray. No new OpenCode plugin, server, desktop browser,
 or CDN. The portable skill is named **`visualize`**.
 
-## Build and try
+## Install
 
 Requires Node >=22 and npm. Tested on Node 24/macOS; Linux needs Chromium's system
 libraries and a working sandbox. Windows is not supported by the process-group
 deadline implementation.
 
+From an extracted portable `visualize/` directory, run **one command**:
+
 ```sh
-npm ci --ignore-scripts
-npm run package
-node dist/visualize/scripts/setup.mjs
-node dist/visualize/scripts/render.mjs - <<'HTML'
+node visualize/scripts/install.mjs
+```
+
+It verifies the package, copies it to
+`${XDG_CONFIG_HOME:-$HOME/.config}/opencode/skills/visualize/`, and installs
+the runtime. From this source checkout, create the portable package first with
+`node scripts/package.mjs`, then run `node dist/visualize/scripts/install.mjs`.
+No development `npm install` is needed to build or install it. An existing
+installation is replaced only if its packaged files are unmodified; the old
+copy is retained as a backup. A failed dependency setup does not replace it.
+OpenCode discovers the installed skill without a restart.
+
+To try the renderer after installation:
+
+```sh
+node "${XDG_CONFIG_HOME:-$HOME/.config}/opencode/skills/visualize/scripts/render.mjs" - <<'HTML'
 <div id="hello">Hello, diagram.</div>
 HTML
 ```
@@ -35,60 +49,16 @@ Playwright browser cache provisioned beforehand.
 
 ## Install through loadouts
 
-The source checkout stays independent. `npm run package` produces a portable
+The source checkout stays independent. `node scripts/package.mjs` produces a portable
 `dist/visualize/`; copy that directory rather than symlinking it back here.
-No live configuration is changed by building, setup, or tests.
+The one-command installer targets OpenCode's skill directory, **not** loadouts.
+For loadouts, copy `dist/visualize/` into your loadout's skills directory,
+register that skill for OpenCode in the loadout, and sync. Run
+`node ~/.config/opencode/skills/visualize/scripts/setup.mjs` once per machine
+after syncing. Do not run the standalone installer on a loadouts-managed skill;
+it will refuse that directory if the loadout rewrites its frontmatter.
 
-The following copy/refresh command, run from this repo, verifies the new package
-and refuses an unmarked, modified, symlinked, or unexpected existing destination.
-It replaces only files recorded by this package. Back up local customizations
-instead of forcing a refresh over them.
-
-```sh
-node --input-type=module <<'JS'
-import fs from "node:fs/promises";
-import path from "node:path";
-import os from "node:os";
-import { createHash } from "node:crypto";
-const source = path.resolve("dist/visualize");
-const target = path.join(os.homedir(), "dotfiles/loadout/skills/visualize");
-async function verify(dir) {
-  if ((await fs.lstat(dir)).isSymbolicLink()) throw Error(`Symlink: ${dir}`);
-  const marker = path.join(dir, "package-manifest.json");
-  if (!(await fs.lstat(marker)).isFile()) throw Error("Manifest must be a regular file");
-  const manifest = JSON.parse(await fs.readFile(marker, "utf8"));
-  if (manifest.schema !== 1 || manifest.name !== "opencode-visualize") throw Error("Not a visualize package");
-  const expected = new Set([...Object.keys(manifest.files), "package-manifest.json"]);
-  async function walk(base, prefix = "") {
-    for (const entry of await fs.readdir(base, { withFileTypes: true })) {
-      const name = prefix + entry.name, file = path.join(base, entry.name);
-      if (entry.isDirectory()) await walk(file, name + "/");
-      else {
-        if (!entry.isFile() || !expected.delete(name)) throw Error(`Unexpected file: ${file}`);
-        if (name !== "package-manifest.json") {
-          const hash = createHash("sha256").update(await fs.readFile(file)).digest("hex");
-          if (hash !== manifest.files[name]) throw Error(`Modified file: ${file}`);
-        }
-      }
-    }
-  }
-  await walk(dir);
-  if (expected.size) throw Error("Incomplete package");
-}
-await verify(source);
-const exists = await fs.lstat(target).catch(e => { if (e.code !== "ENOENT") throw e; });
-if (exists) await verify(target);
-const staging = target + ".incoming";
-await fs.mkdir(staging); // refuse an existing staging directory
-await fs.cp(source, staging, { recursive: true, errorOnExist: true });
-await verify(staging);
-if (exists) await fs.rename(target, path.join(path.dirname(target), ".visualize-previous-" + Date.now()));
-await fs.rename(staging, target);
-console.log(`Installed ${target}; retain/remove any .visualize-previous-* backup yourself.`);
-JS
-```
-
-Register it in `~/dotfiles/loadout/loadouts/base.yaml`:
+For this dotfiles layout, register it in `~/dotfiles/loadout/loadouts/base.yaml`:
 
 ```yaml
 include:
@@ -105,10 +75,9 @@ loadouts sync --global
 git -C ~/dotfiles status --short
 ```
 
-Confirm `visualize` is advertised in OpenCode and its references/scripts are
-available, then run setup using the **rendered skill's** path once on each
-machine. The source checkout is not needed afterward. Do not commit installed
-dependencies or browser caches to dotfiles.
+Confirm `visualize` is advertised in OpenCode. The source checkout is not
+needed afterward. Do not commit installed dependencies or browser caches to
+dotfiles.
 
 The existing **image-tray** plugin is a separate prerequisite for `show_images`
 and `/images`. This extension does not bundle or install it. Without it the agent

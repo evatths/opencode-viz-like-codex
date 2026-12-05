@@ -4,7 +4,7 @@ import { randomUUID } from "node:crypto";
 import path from "node:path";
 import os from "node:os";
 import { fileURLToPath } from "node:url";
-import { loadPlaywright, skill, setupCommand, runtime } from "./runtime.mjs";
+import { loadPlaywright, skill, setupHint, runtime } from "./runtime.mjs";
 
 const filename = fileURLToPath(import.meta.url);
 const MAX_PIXELS = 16_000_000, MAX_BYTES = 5 * 1024 * 1024;
@@ -20,7 +20,7 @@ async function capture({ input, stage, width, theme }) {
     server = await chromium.launchServer({ headless: true, chromiumSandbox: true, timeout: 8000 });
   } catch (error) {
     const { cli } = await runtime();
-    throw new Error(`${error.message}\nRun setup: ${setupCommand}\nLinux libraries: node ${JSON.stringify(cli)} install-deps chromium\nSandbox failures are not bypassed.`);
+    throw new Error(`${error.message}\n${setupHint}\nLinux libraries: node ${JSON.stringify(cli)} install-deps chromium\nSandbox failures are not bypassed.`);
   }
   process.send({ browserPID: server.process().pid });
   try {

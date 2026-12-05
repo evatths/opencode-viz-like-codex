@@ -69,6 +69,23 @@ renderer, then called the actual `show_images` tool with both: presentation
 succeeded with text-only acknowledgements. This supersedes the earlier
 unavailable-plugin limitation; it does not prove a human opened `/images`.
 
+## One-command install — 2026-12-04
+
+`scripts/install.mjs` verifies the portable package, copies it to
+`${XDG_CONFIG_HOME:-$HOME/.config}/opencode/skills/visualize/`, and runs
+dependency setup before activation; a failed setup leaves an existing
+installation untouched. An existing installation is replaced only when its
+packaged files are unmodified, with the old copy retained as a backup.
+A missing runtime now prints the one-line setup command and names the
+dependencies (pinned Playwright 1.65.2 + Chromium headless shell). Rendering
+still never downloads anything.
+
+`npm test` passed all 8 tests, including a new installer test covering clean
+install, idempotent rerun, and refusal of a locally modified destination
+(with the destination left intact). Refreshed the dotfiles loadout package
+via verified manifest copy with backup and ran `loadouts sync --global`;
+live files match and setup reuses the unchanged runtime cache.
+
 ## Streamlined workflow — 2026-12-04
 
 Added bounded stdin input, automatic session-scoped storage, unique output names,
