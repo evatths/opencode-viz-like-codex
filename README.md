@@ -1,31 +1,93 @@
 # OpenCode Viz Like Codex
 
-Small explanatory diagrams in OpenCode: editable HTML → local headless Chromium
-→ PNG → the existing image tray. No new OpenCode plugin, server, desktop browser,
-or CDN. The portable skill is named **`visualize`**.
+A portable OpenCode skill named **`visualize`** for compact explanatory diagrams
+in conversation: editable HTML → local headless Chromium → PNG → the existing
+image tray. It adds no OpenCode plugin, server, desktop browser, or CDN.
 
 ## Install
 
-Requires Node >=22 and npm. Tested on Node 24/macOS; Linux needs Chromium's system
-libraries and a working sandbox. Windows is not supported by the process-group
-deadline implementation.
+Requires **Node >=22 and npm**. Tested on macOS Intel x64 with Node 24.
+Linux needs Chromium system libraries and a working sandbox; clean Linux
+setup/render is not yet verified. Windows is unsupported because the render
+deadline relies on Unix process groups.
 
-From an extracted portable `visualize/` directory, run **one command**:
+### From a portable copy
+
+From the directory containing an extracted `visualize/` package:
 
 ```sh
 node visualize/scripts/install.mjs
 ```
 
-It verifies the package, copies it to
-`${XDG_CONFIG_HOME:-$HOME/.config}/opencode/skills/visualize/`, and installs
-the runtime. From this source checkout, create the portable package first with
-`node scripts/package.mjs`, then run `node dist/visualize/scripts/install.mjs`.
-No development `npm install` is needed to build or install it. An existing
-installation is replaced only if its packaged files are unmodified; the old
-copy is retained as a backup. A failed dependency setup does not replace it.
-OpenCode discovers the installed skill without a restart.
+The installer verifies the package manifest and file hashes, copies the skill to
+`${XDG_CONFIG_HOME:-$HOME/.config}/opencode/skills/visualize/`, and runs dependency
+setup before activating it. Failed setup leaves an existing installation
+untouched. It refuses locally modified installations rather than overwriting
+them, and retains the previous copy as a backup when replacing an unmodified one.
 
-To try the renderer after installation:
+### From a git clone
+
+Run from the repository root; `dist/` is generated, not committed:
+
+```sh
+node scripts/package.mjs && node dist/visualize/scripts/install.mjs
+```
+
+No development `npm install` is needed to build or install.
+
+### Through loadouts
+
+If the loadouts config manager owns your OpenCode skills:
+
+1. Run `node scripts/package.mjs`.
+2. Copy `dist/visualize/` into your loadout's skills directory; do not symlink it
+   back to the checkout.
+3. Register the skill for OpenCode in that loadout and sync.
+4. Run setup once per machine from the rendered skill path:
+
+```sh
+node "${XDG_CONFIG_HOME:-$HOME/.config}/opencode/skills/visualize/scripts/setup.mjs"
+```
+
+The standalone installer is **not for loadouts-managed copies**: it refuses a
+directory whose frontmatter the loadout rewrote. The source checkout is not
+needed after installation; keep dependencies and browser caches out of dotfiles.
+
+### Runtime and image tray
+
+Setup installs pinned **Playwright 1.65.2** and its Chromium headless shell, not
+an installed Chrome or Brave. Dependencies live outside the skill tree:
+
+```text
+${XDG_CACHE_HOME:-$HOME/.cache}/opencode-visualize/runtime/<lock-hash>/
+```
+
+Browsers use Playwright's normal OS cache. Setup is explicit and repeatable;
+rerun the `setup.mjs` command above when needed. **Rendering never installs or
+downloads anything.** Offline machines need both the locked runtime cache and
+the matching browser cache provisioned beforehand.
+
+Setup prints the exact `install-deps chromium` command for Linux system
+libraries. Run it with the privileges your machine requires; setup never invokes
+sudo. Sandbox failures are surfaced, not bypassed.
+
+The **image-tray plugin is a separate prerequisite** for `show_images` and
+`/images`; this package does not install it. Without it, the agent can still
+render a PNG and give you its path, but cannot deliver it to the tray.
+
+## Usage
+
+In an OpenCode session where `visualize` is available, ask for a diagram:
+
+> Use visualize to show how this request moves through the API, queue, and worker.
+
+The agent writes an HTML fragment, renders it locally, and presents the PNG with
+`show_images`. Open `/images` to view tray snapshots. For a revision, the agent
+edits the retained HTML and renders a new PNG; earlier tray snapshots remain
+unchanged. Successful captures are presented without loading their pixels into
+the model unless you request inspection.
+
+To try the renderer directly after installation:
 
 ```sh
 node "${XDG_CONFIG_HOME:-$HOME/.config}/opencode/skills/visualize/scripts/render.mjs" - <<'HTML'
@@ -33,127 +95,86 @@ node "${XDG_CONFIG_HOME:-$HOME/.config}/opencode/skills/visualize/scripts/render
 HTML
 ```
 
-The renderer manages source/output directories and returns their absolute paths.
-Setup downloads locked Playwright
-1.65.2 and its Chromium headless shell, not an installed Chrome/Brave. It installs
-npm dependencies under
-`${XDG_CACHE_HOME:-$HOME/.cache}/opencode-visualize/runtime/<lock-hash>/`, outside
-the skill and checkout. Browsers use Playwright's normal OS cache. Setup is
-explicit and repeatable; rendering never installs or downloads anything.
+It returns JSON with absolute `input` and `output` paths, pixel `width` and
+`height`, and `bytes`. Edit the returned HTML file and pass its path to
+`render.mjs` to produce a fresh PNG automatically.
 
-On Linux, setup prints the exact `node "<cached-playwright>/cli.js" install-deps
-chromium` command if system libraries need installing. Run it with the privileges
-your machine requires; setup does not invoke sudo. Sandbox failures are surfaced,
-not bypassed. Offline machines need both the locked runtime cache and the matching
-Playwright browser cache provisioned beforehand.
+## How rendering works
 
-## Install through loadouts
+### Source, output, and styling
 
-The source checkout stays independent. `node scripts/package.mjs` produces a portable
-`dist/visualize/`; copy that directory rather than symlinking it back here.
-The one-command installer targets OpenCode's skill directory, **not** loadouts.
-For loadouts, copy `dist/visualize/` into your loadout's skills directory,
-register that skill for OpenCode in the loadout, and sync. Run
-`node ~/.config/opencode/skills/visualize/scripts/setup.mjs` once per machine
-after syncing. Do not run the standalone installer on a loadouts-managed skill;
-it will refuse that directory if the loadout rewrites its frontmatter.
+The CLI accepts stdin (`-`) or file paths:
 
-For this dotfiles layout, register it in `~/dotfiles/loadout/loadouts/base.yaml`:
-
-```yaml
-include:
-  # existing entries...
-  - path: skills/visualize
-    tools: [opencode]
+```text
+render.mjs INPUT.html|- [OUTPUT.png] [--width 736] [--theme dark|light]
 ```
 
-Preview, sync, and inspect changes:
+With stdin, it retains the HTML and creates a uniquely named PNG. With an input
+file and no output argument, it keeps that source and chooses a fresh PNG path.
+Managed files live under:
 
-```sh
-loadouts sync --global --dry-run
-loadouts sync --global
-git -C ~/dotfiles status --short
+```text
+${XDG_DATA_HOME:-$HOME/.local/share}/opencode-visualize/<OPENCODE_SESSION_ID>/
 ```
 
-Confirm `visualize` is advertised in OpenCode. The source checkout is not
-needed afterward. Do not commit installed dependencies or browser caches to
-dotfiles.
+Outside a session, the directory name is `standalone`. Managed directories are
+created automatically. With an explicit output path, create its parent directory
+first. There is no automatic cleanup; retain the HTML for later edits.
 
-The existing **image-tray** plugin is a separate prerequisite for `show_images`
-and `/images`. This extension does not bundle or install it. Without it the agent
-can render a PNG and provide its absolute path, but cannot claim tray delivery.
+Write a fragment, not a full document. The renderer supplies typography, padding,
+and theme variables; use inline SVG/CSS and optional local JavaScript. Widths
+range from **320–1024 CSS pixels** (default **736**), captured at **2×**.
+Dark is the default; light requires `--theme light`. The TUI theme is not detected.
+For asynchronous drawing, assign `window.__vizReady` synchronously to a Promise.
+See the [skill instructions](skill/visualize/SKILL.md) and
+[design reference](skill/visualize/references/design.md).
 
-## Authoring and capture
+### Limits and failure behavior
 
-See [`SKILL.md`](skill/visualize/SKILL.md) and
-[design guidance](skill/visualize/references/design.md). Author a fragment, not a
-full document. The shell supplies light/dark tokens, typography and padding.
-Use authored SVG/CSS; optional inline JavaScript can use local browser APIs.
-For async drawing, assign `window.__vizReady` synchronously to a Promise.
+- HTML fragment: at most **1 MiB**.
+- PNG: at most **5 MiB**, **16 million pixels**, and **8192 pixels per side**.
+- External resources, including network and local-file subresources, are rejected.
+- Runtime/console errors, empty content, horizontal overflow, unstable geometry,
+  and readiness stalls fail the render. Readiness has a five-second limit.
+- A separate **20-second supervisor** kills the browser process group on hangs.
+- PNGs are staged and renamed only on success; failed renders preserve previous
+  output.
 
-Pipe the fragment to `render.mjs -` (or use a quoted heredoc as above) to retain
-the HTML and create a uniquely named PNG automatically. The renderer uses
-`${XDG_DATA_HOME:-$HOME/.local/share}/opencode-visualize/<OPENCODE_SESSION_ID>/`,
-falling back to `standalone` outside a session. No session lookup or directory
-creation is needed from the agent. JSON includes `input` and `output` paths.
-For revisions, edit the returned HTML file and run `render.mjs INPUT.html`;
-each invocation chooses a fresh PNG filename.
-
-Explicit `render.mjs INPUT.html OUTPUT.png` remains available; in that mode,
-create the output's parent directory first.
-
-The renderer accepts widths 320–1024 (default 736), captures at 2×, and defaults to
-dark. Light is explicit; the TUI theme is not detected. Output JSON contains the
-absolute source/PNG paths, pixel width/height, and byte length. Output is limited to 5 MiB,
-16 million pixels, and 8192px per side. Fragments are limited to 1 MiB.
-
-It rejects external resources, runtime/console errors, empty content, horizontal
-overflow, unstable geometry, and readiness over five seconds. A separate
-supervisor imposes a 20-second render deadline and kills the browser process
-group if scripts hang. PNGs are staged beside the destination and renamed only
-on success; failure preserves previous output. The agent presents successful
-captures directly without reading their pixels unless the user requests
-inspection. Geometry checks do not catch every clipped SVG label or overlap;
-visual review is left to the user by default.
+Geometry checks do not catch every clipped SVG label or overlap. Visual review
+remains necessary when correctness of the layout matters. Delivery is a static
+image: avoid controls, hover-only content, nested frames, and host APIs.
 
 The iframe sandbox, offline CSP, request blocking, fresh profile, and Chromium
 sandbox are defenses for generated diagrams, **not a hostile-code execution
-service**. Do not run untrusted arbitrary markup as a security-sensitive task.
-Avoid network, local-file subresources, nested frames, host APIs, hover-only
-content, and controls: delivery is a static image.
+service**. Do not use the renderer to execute arbitrary untrusted markup as a
+security-sensitive task.
 
-Sources/results normally live under
-`${XDG_DATA_HOME:-$HOME/.local/share}/opencode-visualize/<OPENCODE_SESSION_ID>/`.
-Outside OpenCode, choose an explicit task-owned directory. Retain HTML for edits;
-render revisions to new PNG names automatically. There is no automatic cleanup. Tray snapshots
-persist separately in transcript metadata; presenting an image returns a
-text-only acknowledgement, while explicitly reading it sends pixels to the model.
+## Development and verification
 
-## Verification
+Build the portable package and run the integration suite from the repository root:
 
 ```sh
+node scripts/package.mjs
 npm test
-npm run package
 ```
 
-The integration suite runs public setup/render commands from an unrelated
-working directory against a portable copy. It uses a fresh dependency cache,
-reruns setup, checks both widths/themes, exercises failure preservation and
-deadlines, and confirms no writes to the portable package. The browser download
-uses the normal cache; network access is needed for the first setup.
-It prints retained PNG paths for visual inspection.
+The eight integration tests exercise public commands from an unrelated working
+directory against a portable copy. They cover setup and repeated setup,
+themes/widths, retained sources and revisions, installer behavior, failure
+preservation, deadlines, and browser-process cleanup. Tests use a fresh runtime
+dependency cache and the normal browser cache; first setup needs network access.
 
-An optional tray contract check takes an **importable existing tray module** and
-an actual rendered PNG:
+An optional tray contract check takes an importable image-tray module and an
+actual rendered PNG:
 
 ```sh
 node test/tray-contract.mjs /absolute/importable/image-tray/index.js /absolute/diagram.png
 ```
 
-That harness stubs permissions and is not a live TUI test. Final host smoke:
-load `visualize` in an OpenCode session with the tray installed; create/present a
-diagram, open `/images`, request a revision, and confirm both snapshots remain.
-Installation/discovery and live TUI checks are intentionally separate from CLI
-tests; this repository does not rewrite user config to make them pass.
+This harness stubs host permissions; it is not a live TUI test. macOS CLI,
+installation, discovery, and live `show_images` delivery have been verified.
+Human `/images` viewing and conversational revision remain manual checks;
+Linux setup/render remains unverified.
 
-See [verification status](VERIFICATION.md) and [provenance](PROVENANCE.md).
+See [VERIFICATION.md](VERIFICATION.md) for recorded results and history, and
+[PROVENANCE.md](PROVENANCE.md) for provenance.
