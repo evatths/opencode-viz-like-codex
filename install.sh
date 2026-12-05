@@ -21,10 +21,10 @@ tmp="$(mktemp -d)" || fail "cannot create temp directory"
 trap 'rm -rf "$tmp"' EXIT
 
 echo "Downloading $repo@$ref..."
-curl -fsSL "https://github.com/$repo/archive/refs/heads/$ref.tar.gz" | tar xz -C "$tmp" \
+curl -fsSL "https://codeload.github.com/$repo/tar.gz/refs/heads/$ref" | tar xz -C "$tmp" \
   || fail "download failed; check network access to github.com"
 
-src="$tmp/$repo-$ref"
+src="$tmp/${repo##*/}-$ref"
 [[ -d "$src" ]] || fail "unexpected archive layout"
 
 node "$src/scripts/package.mjs" || fail "packaging failed"
